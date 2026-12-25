@@ -1,18 +1,17 @@
-/* A squared school notebook: white paper, blue ink, red strokes, yellow highlighter. */
+/* Warm paper and charcoal with one blue accent. js/theme.js sets data-look. */
 :root {
-  color-scheme: light dark;
-  --paper: #fff; --shade: #eef2fb; --line: #c3cfec; --rule: #1b2f7a;
-  --ink: #17256a; --soft: #56618f; --cover: #1b2f7a; --on-cover: #fff;
-  --red: #c4162a; --mark: #fff0a3; --mark-strong: #ffd91f; --on-mark: #17256a;
-  --die: #fff; --shadow: 0 12px 48px rgb(10 20 70 / .35);
+  color-scheme: light;
+  --paper: #faf9f5; --shade: #f0eee6; --line: #dedbd0; --rule: #8a867a;
+  --ink: #1f1e1d; --soft: #6b6860; --accent: #3a6a9c; --on-accent: #fff;
+  --red: #a32020; --mark: #e4edf5; --mark-strong: #b3cee8; --on-mark: #1f1e1d;
+  --die: #fff; --shadow: 0 12px 48px rgb(20 20 19 / .3);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #111629; --shade: #1b2340; --line: #33406f; --rule: #8ea2ee;
-    --ink: #dfe6ff; --soft: #a3aed6; --cover: #223481;
-    --red: #ff8088; --mark: #3b3818; --mark-strong: #ffd91f; --die: #f4f6ff;
-    --shadow: 0 12px 48px rgb(0 0 0 / .7);
-  }
+:root[data-look=dark] {
+  color-scheme: dark;
+  --paper: #262624; --shade: #30302e; --line: #45443f; --rule: #8f8b80;
+  --ink: #f2f0e8; --soft: #b3afa4;
+  --red: #ff8f86; --mark: #2c3843; --mark-strong: #7fabd6; --die: #faf9f5;
+  --shadow: 0 12px 48px rgb(0 0 0 / .6);
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; }
@@ -33,16 +32,16 @@ h1, h2, p { margin: 0; }
   min-height: 48px; padding: 8px 18px; border-radius: 10px;
   border: 1.5px solid var(--rule); background: var(--paper); font-weight: 600;
 }
-.btn.main { background: var(--cover); color: var(--on-cover); border-color: var(--cover); }
+.btn.main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .btn.danger { color: var(--red); border-color: var(--red); }
 
 /* top bar */
 .bar {
-  flex: none; display: flex; align-items: center; gap: 10px; background: var(--cover); color: var(--on-cover);
+  flex: none; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line);
   padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));
 }
 .bar h1 { flex: 1; font-size: 21px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bar .btn { flex: none; background: transparent; color: inherit; border-color: rgb(255 255 255 / .5); }
+.bar .btn { flex: none; }
 
 /* score grid */
 .grid { flex: 1; overflow: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); }
@@ -66,7 +65,7 @@ h1, h2, p { margin: 0; }
 
 .result { flex: none; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 16px; background: var(--mark-strong); color: var(--on-mark); }
 .result strong { flex: 1; font-size: 23px; }
-.result .btn { background: #fff; color: #17256a; border-color: #17256a; }
+.result .btn { background: #fff; color: var(--on-mark); border-color: var(--on-mark); }
 
 /* start page */
 .page { flex: 1; overflow: auto; }
@@ -96,9 +95,13 @@ h2 { font-size: 25px; line-height: 1.2; }
 .games span { display: block; font-size: 15px; color: var(--soft); }
 @media (max-width: 700px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 
+.choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.choice .btn { padding: 8px 4px; }
+.choice [aria-pressed=true] { background: var(--mark-strong); color: var(--on-mark); }
+
 /* dialogs */
 dialog { width: min(600px, calc(100vw - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 20px; border: 0; border-radius: 18px; background: var(--paper); color: var(--ink); box-shadow: var(--shadow); }
-dialog::backdrop { background: rgb(10 18 55 / .5); }
+dialog::backdrop { background: rgb(20 20 19 / .5); }
 #ask { width: min(420px, calc(100vw - 24px)); }
 #ask p { font-size: 19px; margin-bottom: 20px; }
 #ask .row { justify-content: flex-end; }
@@ -113,9 +116,9 @@ dialog::backdrop { background: rgb(10 18 55 / .5); }
 .faces, .counts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .faces button { padding: 0; border: 0; background: none; border-radius: 16%; aspect-ratio: 1; max-height: 84px; }
 .die { display: block; width: 100%; height: 100%; }
-.die rect { fill: var(--die); stroke: #17256a; stroke-width: 3; }
-.die circle { fill: #17256a; }
-.die .red { fill: #c4162a; }
+.die rect { fill: var(--die); stroke: #3d3d3a; stroke-width: 3; }
+.die circle { fill: #1f1e1d; }
+.die .one { fill: var(--accent); }
 .counts button { min-height: 84px; padding: 4px 0; border: 1.5px solid var(--rule); border-radius: 12px; background: var(--paper); font-size: 27px; line-height: 1.2; font-weight: 800; }
 .counts span { display: block; font-size: 16px; font-weight: 500; color: var(--soft); }
 .counts [aria-pressed=true] { background: var(--mark-strong); color: var(--on-mark); }

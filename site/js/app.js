@@ -36,7 +36,7 @@ const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6,
 function die(face) {
   const wrap = h('span', { class: 'die' });
   const pips = PIPS[face].map((p) =>
-    `<circle ${face === 1 ? 'class="red"' : ''} cx="${24 + (p % 3) * 26}" cy="${24 + Math.floor(p / 3) * 26}" r="${face === 1 ? 12 : 9}"/>`);
+    `<circle ${face === 1 ? 'class="one"' : ''} cx="${24 + (p % 3) * 26}" cy="${24 + Math.floor(p / 3) * 26}" r="${face === 1 ? 12 : 9}"/>`);
   wrap.innerHTML = `<svg class="die" viewBox="0 0 100 100" aria-hidden="true"><rect x="3" y="3" width="94" height="94" rx="18"/>${pips.join('')}</svg>`;
   return wrap;
 }
@@ -341,6 +341,7 @@ function renderHome() {
         setupSection(draft)),
       h('div', {},
         historySection(history),
+        lookSection(),
         backupSection()))),
   );
 }
@@ -420,6 +421,19 @@ function historySection(history) {
     h('h2', {}, 'Historia'),
     h('ul', { class: 'games' }, history.map((g) => h('li', {},
       h('button', { type: 'button', onclick: () => go(g) }, resultText(g), h('span', {}, date(g.finishedAt)))))));
+}
+
+// ---- look ----
+
+function lookSection() {
+  const { get, set } = window.kosciTheme;
+  const options = [['auto', 'Jak w tablecie'], ['light', 'Jasny'], ['dark', 'Ciemny']];
+  const buttons = options.map(([value, text]) => btn(text, () => { set(value); mark(); }));
+  const mark = () => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(options[i][0] === get())));
+  mark();
+  return h('section', {},
+    h('h2', { id: 'look' }, 'Wygląd'),
+    h('div', { class: 'choice', role: 'group', 'aria-labelledby': 'look' }, buttons));
 }
 
 // ---- backup ----

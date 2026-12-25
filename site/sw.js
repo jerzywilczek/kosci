@@ -10,6 +10,7 @@ const FILES = [
   'js/app.js',
   'js/rules.js',
   'js/store.js',
+  'js/theme.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',

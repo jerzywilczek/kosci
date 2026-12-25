@@ -25,6 +25,7 @@ No build step and no dependencies.
 - `site/js/rules.js`: scoring rules, pure functions
 - `site/js/store.js`: games, undo, history, backups
 - `site/js/app.js`: user interface
+- `site/js/theme.js`: light/dark choice, saved per device
 - `site/sw.js`: offline cache; list any new file in `FILES`
 
 ## Scoring decisions

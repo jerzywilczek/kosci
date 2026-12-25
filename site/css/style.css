@@ -1,16 +1,17 @@
 /* Warm paper and charcoal with one blue accent. js/theme.js sets data-look. */
 :root {
   color-scheme: light;
+  color-scheme: only light; /* no forced dark mode on top of the light look */
   --paper: #faf9f5; --shade: #f0eee6; --line: #dedbd0; --rule: #8a867a;
   --ink: #1f1e1d; --soft: #6b6860; --accent: #3a6a9c; --on-accent: #fff;
   --red: #a32020; --mark: #e4edf5; --mark-strong: #b3cee8; --on-mark: #1f1e1d;
-  --die: #fff; --shadow: 0 12px 48px rgb(20 20 19 / .3);
+  --shadow: 0 12px 48px rgb(20 20 19 / .3);
 }
 :root[data-look=dark] {
   color-scheme: dark;
   --paper: #262624; --shade: #30302e; --line: #45443f; --rule: #8f8b80;
   --ink: #f2f0e8; --soft: #b3afa4;
-  --red: #ff8f86; --mark: #2c3843; --mark-strong: #7fabd6; --die: #faf9f5;
+  --red: #ff8f86; --mark: #2c3843; --mark-strong: #7fabd6;
   --shadow: 0 12px 48px rgb(0 0 0 / .6);
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -122,9 +123,6 @@ dialog::backdrop { background: rgb(20 20 19 / .5); }
 .faces, .counts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .faces button { padding: 0; border: 0; background: none; border-radius: 16%; aspect-ratio: 1; max-height: 84px; }
 .die { display: block; width: 100%; height: 100%; }
-.die rect { fill: var(--die); stroke: #3d3d3a; stroke-width: 3; }
-.die circle { fill: #1f1e1d; }
-.die .one { fill: var(--accent); }
 .counts button { min-height: 84px; padding: 4px 0; border: 1.5px solid var(--rule); border-radius: 12px; background: var(--paper); font-size: 27px; line-height: 1.2; font-weight: 800; }
 .counts span { display: block; font-size: 16px; font-weight: 500; color: var(--soft); }
 .counts [aria-pressed=true] { background: var(--mark-strong); color: var(--on-mark); }

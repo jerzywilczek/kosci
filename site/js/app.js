@@ -55,13 +55,33 @@ const signed = (n) => (n > 0 ? `+${n}` : num(n));
 const date = (ms) => new Date(ms).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
 
 const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-function die(face) {
-  const wrap = h('span', { class: 'die' });
-  const pips = PIPS[face].map((p) =>
-    `<circle ${face === 1 ? 'class="one"' : ''} cx="${24 + (p % 3) * 26}" cy="${24 + Math.floor(p / 3) * 26}" r="${face === 1 ? 12 : 9}"/>`);
-  wrap.innerHTML = `<svg class="die" viewBox="0 0 100 100" aria-hidden="true"><rect x="3" y="3" width="94" height="94" rx="18"/>${pips.join('')}</svg>`;
-  return wrap;
+/**
+ * Dice are bitmaps. Browsers that force their own dark mode (Samsung Internet) recolour
+ * the shapes of an SVG one by one, which can leave white pips on a white die.
+ */
+function drawDie(face) {
+  const canvas = h('canvas', { width: 200, height: 200 });
+  const c = canvas.getContext('2d');
+  c.scale(2, 2);
+  c.beginPath();
+  c.moveTo(50, 3);
+  for (const [x, y, x2, y2] of [[97, 3, 97, 50], [97, 97, 50, 97], [3, 97, 3, 50], [3, 3, 50, 3]]) c.arcTo(x, y, x2, y2, 18);
+  c.closePath();
+  c.fillStyle = '#fff';
+  c.fill();
+  c.lineWidth = 3;
+  c.strokeStyle = '#3d3d3a';
+  c.stroke();
+  c.fillStyle = face === 1 ? '#3a6a9c' : '#1f1e1d';
+  for (const p of PIPS[face]) {
+    c.beginPath();
+    c.arc(24 + (p % 3) * 26, 24 + Math.floor(p / 3) * 26, face === 1 ? 12 : 9, 0, 2 * Math.PI);
+    c.fill();
+  }
+  return canvas.toDataURL();
 }
+const DICE = Object.fromEntries(Object.keys(PIPS).map((face) => [face, drawDie(Number(face))]));
+const die = (face) => h('img', { class: 'die', alt: '', draggable: 'false', src: DICE[face] });
 
 let toastTimer;
 function toast(text) {

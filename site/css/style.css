@@ -40,7 +40,10 @@ h1, h2, p { margin: 0; }
   flex: none; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line);
   padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));
 }
-.bar h1 { flex: 1; font-size: 21px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar h1 { flex: 1; display: flex; font-size: 21px; line-height: 1.2; white-space: pre; }
+.bar h1 span { overflow: hidden; text-overflow: ellipsis; }
+.bar h1 .due { flex: none; }
+.warning { flex: none; padding: 10px 16px; background: var(--paper); color: var(--red); font-weight: 600; border-bottom: 2px solid var(--red); }
 .bar .btn { flex: none; }
 
 /* score grid */
@@ -86,6 +89,7 @@ h2 { font-size: 25px; line-height: 1.2; }
 .error { color: var(--red); font-weight: 600; }
 .error:empty { display: none; }
 .soft { color: var(--soft); }
+.notice .row { margin-top: 10px; }
 .notice { background: var(--mark); padding: 14px 16px; border-radius: 10px; }
 .wins { width: 100%; border-collapse: collapse; }
 .wins th, .wins td { padding: 9px 6px; text-align: right; border-bottom: 1px solid var(--line); }
@@ -137,7 +141,7 @@ dialog::backdrop { background: rgb(20 20 19 / .5); }
 .actions .btn { min-height: 56px; }
 .actions .main { flex: 1 1 180px; font-size: 20px; }
 
-#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 10px; background: var(--ink); color: var(--paper); font-weight: 600; }
+#toast { position: fixed; pointer-events: none; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 10px; background: var(--ink); color: var(--paper); font-weight: 600; }
 #toast:empty { display: none; }
 
 @media (max-width: 480px) {

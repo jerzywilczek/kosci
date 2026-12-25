@@ -4,3 +4,4 @@ node_modules/
 *.xlsx
 *.csv
 kosci-kopia-*.json
+kosci-uszkodzone-*.txt

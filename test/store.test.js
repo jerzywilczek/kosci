@@ -5,7 +5,7 @@ import * as store from '../site/js/store.js';
 
 function fakeStorage() {
   const data = new Map();
-  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), data };
+  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k), data };
 }
 
 function finishedGame(names, scores, now) {
@@ -94,7 +94,15 @@ test('games with random skips and late players always finish', () => {
       const i = store.currentPlayer(g);
       assert.ok(Object.keys(g.players[i].boxes).length < BOXES.length);
       const r = random();
-      if (r < 0.2 && store.canSkip(g)) store.skipTurn(g);
+      if (r < 0.2 && store.canSkip(g)) {
+        store.skipTurn(g);
+        assert.notEqual(store.currentPlayer(g), i);
+      } else if (r > 0.9) {
+        // Out of turn: fill or clear any box of any player.
+        const p = Math.floor(random() * g.players.length);
+        const { id } = BOXES[Math.floor(random() * BOXES.length)];
+        store.setBox(g, p, id, g.players[p].boxes[id] && random() < 0.5 ? null : { value: 1 });
+      }
       else if (r < 0.23 && g.players.length < 6) store.addPlayer(g, `P${g.players.length}`);
       else play(g);
       const state = { current: g, history: [], lastNames: [] };
@@ -103,6 +111,76 @@ test('games with random skips and late players always finish', () => {
     while (store.undo(g));
     assert.equal(JSON.stringify(g), start);
   }
+});
+
+test('a skip moves on even when the others are ahead', () => {
+  const g = store.newGame(['A', 'B']);
+  store.setBox(g, 1, 'S', { value: 20 });
+  store.skipTurn(g);
+  assert.equal(store.currentPlayer(g), 1);
+  assert.equal(playMany(g, 5), 'BAAAB');
+});
+
+test('clearing a box after the end gives the turn to its player', () => {
+  const g = store.newGame(['A', 'B', 'C']);
+  playMany(g, 51);
+  store.setBox(g, 0, 'S', null);
+  assert.equal(store.currentPlayer(g), 0);
+  store.addPlayer(g, 'D');
+  assert.equal(playMany(g, 3), 'ADD');
+});
+
+test('the finish time is when the last box was filled', () => {
+  const state = store.emptyState();
+  const g = state.current = store.newGame(['A'], 1);
+  BOXES.forEach((b, i) => store.setBox(g, 0, b.id, { value: 0 }, 100 + i));
+  assert.equal(g.finishedAt, 116);
+  assert.equal(store.cleanState(state).current.finishedAt, 116);
+  store.archiveCurrent(state, 9999);
+  assert.equal(state.history[0].finishedAt, 116);
+});
+
+test('saving the same score again is not an undo step', () => {
+  const g = store.newGame(['A']);
+  store.setBox(g, 0, 'S', { value: 20 });
+  store.setBox(g, 0, 'S', { value: 20 });
+  assert.equal(g.log.length, 1);
+});
+
+test('a backup never puts the same game in the history twice', () => {
+  const old = store.emptyState();
+  old.current = store.newGame(['A'], 1);
+  const ongoing = store.exportBackup(old);
+  while (!store.isComplete(old.current)) play(old.current);
+  store.archiveCurrent(old);
+  const finished = store.exportBackup(old);
+
+  const state = store.emptyState();
+  store.importBackup(state, ongoing);
+  const { conflict, added } = store.importBackup(state, finished);
+  assert.deepEqual([conflict, added, state.history.length, Boolean(state.current)], [true, 0, 0, true]);
+  assert.equal(store.importBackup(state, finished, true).added, 1);
+  assert.deepEqual([state.history.length, state.current], [1, null]);
+});
+
+test('readable games survive damage to another one', () => {
+  const s = fakeStorage();
+  const state = store.emptyState();
+  for (const t of [1, 2]) {
+    state.current = finishedGame(['A'], [10], t);
+    store.archiveCurrent(state, t);
+  }
+  const raw = JSON.parse(JSON.stringify(state));
+  raw.history[0].players = 'zepsute';
+  s.setItem('kosci.v1', JSON.stringify(raw));
+  assert.deepEqual(store.load(s).history, [state.history[1]]);
+  assert.deepEqual(store.load(s).history, [state.history[1]]);
+  assert.equal(store.damagedCopies(s).length, 1);
+  s.setItem('kosci.v1', '{oops');
+  store.load(s);
+  assert.equal(store.damagedCopies(s).length, 2);
+  store.dropDamagedCopies(s);
+  assert.equal(store.damagedCopies(s).length, 0);
 });
 
 test('games saved before turns were stored continue at the right player', () => {
@@ -166,11 +244,11 @@ test('backup restores everything on a fresh device', () => {
   const text = store.exportBackup(state);
 
   const fresh = store.emptyState();
-  assert.deepEqual(store.importBackup(fresh, text), { added: 1, restoredCurrent: true, skippedCurrent: false });
+  assert.deepEqual(store.importBackup(fresh, text), { added: 1, restoredCurrent: true, skippedCurrent: false, conflict: false });
   assert.deepEqual(fresh, state);
 
   // Importing again changes nothing, and an ongoing game is never replaced.
-  assert.deepEqual(store.importBackup(fresh, text), { added: 0, restoredCurrent: false, skippedCurrent: true });
+  assert.deepEqual(store.importBackup(fresh, text), { added: 0, restoredCurrent: false, skippedCurrent: true, conflict: false });
   assert.deepEqual(fresh, state);
 });
 

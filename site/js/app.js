@@ -6,10 +6,32 @@ const $entry = document.getElementById('entry');
 const $ask = document.getElementById('ask');
 const $toast = document.getElementById('toast');
 
-let state = store.load(localStorage);
+/** Where games are kept; a stand-in if the browser blocks storage, so the app still works. */
+let storage;
+let warning = '';
+try {
+  storage = window.localStorage;
+  storage.getItem('');
+} catch {
+  const memory = new Map();
+  storage = {
+    getItem: (k) => memory.get(k) ?? null,
+    setItem: (k, v) => memory.set(k, v),
+    removeItem: (k) => memory.delete(k),
+  };
+  warning = 'Przeglądarka blokuje zapisywanie danych. Wyniki znikną po zamknięciu aplikacji.';
+}
+const blocked = Boolean(warning);
+
+let state = store.load(storage);
 /** 'home', 'game', or a finished game being viewed */
 let view = state.current ? 'game' : 'home';
 let installPrompt = null;
+/** Names being typed, kept when the page is redrawn; null means "suggest the last players" */
+let draftNames = null;
+let draftJoin = '';
+/** The turn last scrolled into view */
+let shownTurn = '';
 
 // ---- helpers ----
 
@@ -50,9 +72,10 @@ function toast(text) {
 
 function commit() {
   try {
-    store.save(localStorage, state);
+    store.save(storage, state);
+    if (!blocked) warning = '';
   } catch {
-    toast('Nie udało się zapisać danych na tym urządzeniu!');
+    warning = 'Nie udało się zapisać danych na tym urządzeniu. Nie zamykaj aplikacji i zapisz kopię w menu.';
   }
   render();
 }
@@ -70,6 +93,8 @@ function ask(text, yes, danger = true) {
     $ask.showModal();
   });
 }
+
+const warningBar = () => (warning ? h('p', { class: 'warning', role: 'alert' }, warning) : null);
 
 function go(to) {
   view = to;
@@ -131,22 +156,25 @@ function renderGame(game, readOnly) {
         sumRow('DL', 'Dolna część z premią', (t) => [t.dl]))));
 
   const due = now >= 0 ? store.turnsDue(game) : 1;
-  const title = readOnly ? date(game.finishedAt) : done ? 'Koniec gry'
-    : `Kolej: ${game.players[now].name}${due > 1 ? ` (${due} razy z rzędu)` : ''}`;
+  const title = readOnly ? date(game.finishedAt) : done ? 'Koniec gry' : `Kolej: ${game.players[now].name}`;
   $app.replaceChildren(...[
     h('header', { class: 'bar' },
-      h('h1', {}, title),
+      h('h1', {}, h('span', {}, title), due > 1 && h('span', { class: 'due' }, ` (${due} razy z rzędu)`)),
       readOnly
         ? btn('Usuń', () => deleteGame(game))
         : !done && btn('Pomiń', skip, '', { disabled: !store.canSkip(game) }),
       !readOnly && btn('Cofnij', undoLast, '', { disabled: !game.log.length }),
       btn(readOnly ? 'Wróć' : 'Menu', () => go('home'))),
+    warningBar(),
     done && resultBanner(game, readOnly),
     grid,
   ].filter(Boolean));
 
   if (scroll) [grid.scrollLeft, grid.scrollTop] = scroll;
-  if (now >= 0) revealColumn(grid, now);
+  // Only when the turn moves, so entering someone else's score does not scroll it away.
+  const turn = `${game.id} ${now}`;
+  if (now >= 0 && (!old || turn !== shownTurn)) revealColumn(grid, now);
+  shownTurn = turn;
 }
 
 /** Scroll sideways, only if needed, so the current player's column is visible. */
@@ -340,13 +368,13 @@ $entry.addEventListener('click', (e) => {
 
 function renderHome() {
   const { current, history } = state;
-  // Redrawing must not lose names that are being typed.
-  const draft = [...$app.querySelectorAll('.names input')].map((i) => i.value);
   $app.replaceChildren(
     h('header', { class: 'bar' }, h('h1', {}, 'Kości')),
+    warningBar() ?? '',
     h('main', { class: 'page' }, h('div', { class: 'cols' },
       h('div', {},
         installNotice(),
+        damagedNotice(),
         current && h('section', {},
           h('h2', {}, store.isComplete(current) ? 'Gra czeka na zapisanie' : 'Gra w toku'),
           h('p', {}, current.players.map((p) => `${p.name} ${num(store.playerTotals(p).raz)}`).join(', ')),
@@ -355,7 +383,7 @@ function renderHome() {
             !store.isComplete(current) && btn('Porzuć grę', abandon, 'danger')),
           !store.isComplete(current) && joinForm(current)),
         // During a game this list would look like the players of that game.
-        (!current || store.isComplete(current)) && setupSection(draft)),
+        (!current || store.isComplete(current)) && setupSection()),
       h('div', {},
         historySection(history),
         lookSection(),
@@ -364,7 +392,10 @@ function renderHome() {
 }
 
 async function abandon() {
+  const { id } = state.current;
   if (!await ask('Porzucić grę w toku? Jej wyniki przepadną.', 'Porzuć grę')) return;
+  if (state.current?.id !== id) return;
+  draftJoin = '';
   state.current = null;
   commit();
 }
@@ -374,6 +405,7 @@ function joinForm(game) {
   const input = h('input', {
     id: 'join', type: 'text', placeholder: 'Imię', maxlength: '30',
     autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done',
+    value: draftJoin, oninput: () => { draftJoin = input.value; },
   });
   const error = h('p', { class: 'error', role: 'alert' });
 
@@ -386,6 +418,7 @@ function joinForm(game) {
       return;
     }
     store.addPlayer(game, name);
+    draftJoin = '';
     state.lastNames = game.players.map((p) => p.name);
     view = 'game';
     commit();
@@ -398,14 +431,22 @@ function joinForm(game) {
     error);
 }
 
-function setupSection(draft) {
+function setupSection() {
   const list = h('ol', { class: 'names' });
   const error = h('p', { class: 'error', role: 'alert' });
+
+  /** After any change: remember what is typed; the first player cannot move up. */
+  function changed() {
+    const rows = [...list.children];
+    draftNames = rows.map((r) => r.querySelector('input').value);
+    rows.forEach((r, i) => { r.querySelector('.up').disabled = i === 0; });
+  }
 
   function addRow(name = '', focus = false) {
     const input = h('input', {
       type: 'text', 'aria-label': 'Imię gracza', placeholder: 'Imię', maxlength: '30',
       autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'next', value: name,
+      oninput: changed,
       onkeydown: (e) => {
         if (e.key !== 'Enter' || e.isComposing) return;
         e.preventDefault();
@@ -416,13 +457,15 @@ function setupSection(draft) {
     });
     const row = h('li', {},
       input,
-      btn('↑', () => { row.previousElementSibling?.before(row); }, '', { 'aria-label': 'Przesuń wyżej' }),
-      btn('✕', () => { row.remove(); if (!list.children.length) addRow(); }, '', { 'aria-label': 'Usuń gracza' }));
+      btn('↑', () => { row.previousElementSibling?.before(row); changed(); }, 'up', { 'aria-label': 'Przesuń wyżej' }),
+      btn('✕', () => { row.remove(); if (!list.children.length) addRow(); changed(); }, '', { 'aria-label': 'Usuń gracza' }));
     list.append(row);
+    changed();
     if (focus) input.focus();
   }
 
-  const names = draft.some((n) => n.trim()) ? draft : state.lastNames.length ? state.lastNames : ['', ''];
+  const typed = draftNames?.some((n) => n.trim()) ? draftNames : null;
+  const names = typed ?? (state.lastNames.length ? state.lastNames : ['', '']);
   names.forEach((n) => addRow(n));
 
   function start() {
@@ -436,6 +479,7 @@ function setupSection(draft) {
     if (state.current) store.archiveCurrent(state);
     state.current = store.newGame(entered);
     state.lastNames = entered;
+    draftNames = null;
     view = 'game';
     commit();
     navigator.storage?.persist?.().catch(() => {});
@@ -484,9 +528,12 @@ function lookSection() {
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-async function exportFile() {
-  const day = new Date().toLocaleDateString('sv-SE');
-  const file = new File([store.exportBackup(state)], `kosci-kopia-${day}.json`, { type: 'application/json' });
+const stamp = () => new Date().toLocaleString('sv-SE').slice(0, 16).replace(' ', '-').replace(':', '');
+
+const exportBackup = () => shareFile(
+  new File([store.exportBackup(state)], `kosci-kopia-${stamp()}.json`, { type: 'application/json' }));
+
+async function shareFile(file) {
   // Home-screen apps on iPad handle downloads poorly; the share sheet can save to Files.
   if (isIOS && navigator.canShare?.({ files: [file] })) {
     try {
@@ -506,13 +553,21 @@ async function exportFile() {
 
 async function importFile(file) {
   let result;
+  let text;
   try {
-    result = store.importBackup(state, await file.text());
+    text = await file.text();
+    result = store.importBackup(state, text);
   } catch {
     toast('To nie jest poprawna kopia zapasowa. Nic nie zmieniono.');
     return;
   }
   commit();
+  if (result.conflict && await ask('Kopia zawiera skończoną wersję gry, która tu jest w toku. Zastąpić ją wersją z kopii?', 'Zastąp')) {
+    const { added } = result;
+    result = store.importBackup(state, text, true);
+    result.added += added;
+    commit();
+  }
   toast([
     `Dodane gry: ${result.added}.`,
     result.restoredCurrent && 'Przywrócono grę w toku.',
@@ -523,12 +578,31 @@ async function importFile(file) {
 function backupSection() {
   const picker = h('input', {
     type: 'file', accept: '.json,application/json', hidden: true, id: 'backup-file',
-    onchange: () => { if (picker.files[0]) importFile(picker.files[0]); },
+    onchange: () => {
+      const [file] = picker.files;
+      picker.value = ''; // so that the same file can be chosen again
+      if (file) importFile(file);
+    },
   });
   return h('section', {},
     h('h2', {}, 'Kopia zapasowa'),
     h('p', { class: 'soft' }, 'Wyniki są tylko na tym urządzeniu. Co jakiś czas zapisz kopię do pliku. Wczytanie kopii dodaje brakujące gry i niczego nie usuwa.'),
-    h('div', { class: 'row' }, btn('Zapisz kopię', exportFile), btn('Wczytaj kopię', () => picker.click()), picker));
+    h('div', { class: 'row' }, btn('Zapisz kopię', exportBackup), btn('Wczytaj kopię', () => picker.click()), picker));
+}
+
+function damagedNotice() {
+  const copies = store.damagedCopies(storage);
+  if (!copies.length) return null;
+  return h('div', { class: 'notice' },
+    h('p', {}, 'Części zapisanych danych nie udało się odczytać. Aplikacja zachowała to, co się dało, a oryginał możesz zapisać do pliku.'),
+    h('div', { class: 'row' },
+      btn('Zapisz oryginał', () => shareFile(
+        new File([copies.join('\n\n')], `kosci-uszkodzone-${stamp()}.txt`, { type: 'text/plain' }))),
+      btn('Usuń oryginał', async () => {
+        if (!await ask('Usunąć nieodczytane dane? Tego nie można cofnąć.', 'Usuń')) return;
+        store.dropDamagedCopies(storage);
+        render();
+      }, 'danger')));
 }
 
 // ---- install ----
@@ -564,7 +638,9 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('storage', (e) => {
   if (!store.isOurKey(e.key)) return;
   if ($entry.open) $entry.close();
-  state = store.load(localStorage);
+  // An open question may be about a game that is no longer there.
+  if ($ask.open) $ask.close();
+  state = store.load(storage);
   render();
 });
 

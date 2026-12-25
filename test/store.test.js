@@ -31,6 +31,92 @@ test('turns pass in order and survive undo and edits', () => {
   assert.equal(store.undo(g), undefined);
 });
 
+/** Play the current player's next free box; returns who played. */
+function play(g) {
+  const i = store.currentPlayer(g);
+  store.setBox(g, i, BOXES.find((b) => !g.players[i].boxes[b.id]).id, { value: 0 });
+  return g.players[i].name;
+}
+const playMany = (g, n) => Array.from({ length: n }, () => play(g)).join('');
+
+test('a skipped player catches up when their turn comes back', () => {
+  for (const [skipped, expected] of [['A', 'BCAABC'], ['B', 'CABBCA'], ['C', 'ABCCAB']]) {
+    const g = store.newGame(['A', 'B', 'C']);
+    while (g.players[store.currentPlayer(g)].name !== skipped) play(g);
+    store.skipTurn(g);
+    assert.equal(playMany(g, 6), expected, skipped);
+  }
+});
+
+test('skipping twice and skipping while catching up', () => {
+  const g = store.newGame(['A', 'B']);
+  store.skipTurn(g);
+  assert.equal(play(g), 'B');
+  store.skipTurn(g);
+  assert.equal(play(g), 'B');
+  assert.equal(store.turnsDue(g), 3);
+  assert.equal(play(g), 'A');
+  assert.equal(store.turnsDue(g), 2);
+  store.skipTurn(g);
+  assert.equal(playMany(g, 5), 'BAAAB');
+});
+
+test('when everyone is skipped nobody has to catch up', () => {
+  const g = store.newGame(['A', 'B']);
+  store.skipTurn(g);
+  store.skipTurn(g);
+  assert.equal(store.turnsDue(g), 1);
+  assert.equal(playMany(g, 4), 'ABAB');
+});
+
+test('a late player goes last and catches up', () => {
+  const g = store.newGame(['A', 'B']);
+  assert.equal(playMany(g, 5), 'ABABA');
+  store.addPlayer(g, 'C');
+  assert.equal(playMany(g, 7), 'BCCCABC');
+});
+
+test('playing out of turn does not move the turn or cost a round', () => {
+  const g = store.newGame(['A', 'B', 'C']);
+  store.setBox(g, 2, 'S', { value: 20 });
+  assert.equal(playMany(g, 5), 'ABABC');
+});
+
+test('games with random skips and late players always finish', () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let n = 0; n < 200; n++) {
+    const g = store.newGame(['A', 'B', 'C'].slice(0, 1 + Math.floor(random() * 3)));
+    const start = JSON.stringify(g);
+    let steps = 0;
+    while (!store.isComplete(g)) {
+      assert.ok(++steps < 2000);
+      const i = store.currentPlayer(g);
+      assert.ok(Object.keys(g.players[i].boxes).length < BOXES.length);
+      const r = random();
+      if (r < 0.2 && store.canSkip(g)) store.skipTurn(g);
+      else if (r < 0.23 && g.players.length < 6) store.addPlayer(g, `P${g.players.length}`);
+      else play(g);
+      const state = { current: g, history: [], lastNames: [] };
+      assert.deepEqual(store.cleanState(JSON.parse(JSON.stringify(state))), state);
+    }
+    while (store.undo(g));
+    assert.equal(JSON.stringify(g), start);
+  }
+});
+
+test('games saved before turns were stored continue at the right player', () => {
+  const g = store.newGame(['A', 'B']);
+  playMany(g, 3);
+  delete g.turn;
+  g.log.forEach((l) => delete l.turn);
+  const { current } = store.cleanState({ current: g, history: [], lastNames: [] });
+  assert.equal(store.currentPlayer(current), 1);
+  store.undo(current);
+  assert.equal(store.currentPlayer(current), 0);
+  assert.equal(playMany(current, 3), 'ABA');
+});
+
 test('undo restores a cleared box', () => {
   const g = store.newGame(['A']);
   store.setBox(g, 0, 'G', { value: 'x' });

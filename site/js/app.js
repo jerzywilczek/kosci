@@ -130,13 +130,16 @@ function renderGame(game, readOnly) {
         sumRow('PRD', 'Premia za dolną część bez skreśleń', (t) => [t.prd, t.prdFinal, t.lowerCount > 0]),
         sumRow('DL', 'Dolna część z premią', (t) => [t.dl]))));
 
-  const title = readOnly ? date(game.finishedAt) : done ? 'Koniec gry' : `Kolej: ${game.players[now].name}`;
+  const due = now >= 0 ? store.turnsDue(game) : 1;
+  const title = readOnly ? date(game.finishedAt) : done ? 'Koniec gry'
+    : `Kolej: ${game.players[now].name}${due > 1 ? ` (${due} razy z rzędu)` : ''}`;
   $app.replaceChildren(...[
     h('header', { class: 'bar' },
       h('h1', {}, title),
       readOnly
         ? btn('Usuń', () => deleteGame(game))
-        : btn('Cofnij', undoLast, '', { disabled: !game.log.length }),
+        : !done && btn('Pomiń', skip, '', { disabled: !store.canSkip(game) }),
+      !readOnly && btn('Cofnij', undoLast, '', { disabled: !game.log.length }),
       btn(readOnly ? 'Wróć' : 'Menu', () => go('home'))),
     done && resultBanner(game, readOnly),
     grid,
@@ -172,9 +175,21 @@ const resultBanner = (game, readOnly) => h('div', { class: 'result' },
   }));
 
 function undoLast() {
-  const { player, box } = store.undo(state.current);
+  const game = state.current;
+  const joined = game.players.at(-1).name;
+  const step = store.undo(game);
+  if (step.added) state.lastNames = game.players.map((p) => p.name);
   commit();
-  toast(`Cofnięto: ${state.current.players[player].name}, ${getBox(box).name}`);
+  toast(step.added ? `Cofnięto dodanie: ${joined}`
+    : step.skip ? `Cofnięto pominięcie: ${game.players[game.turn.player].name}`
+      : `Cofnięto: ${game.players[step.player].name}, ${getBox(step.box).name}`);
+}
+
+function skip() {
+  const { name } = state.current.players[store.currentPlayer(state.current)];
+  store.skipTurn(state.current);
+  commit();
+  toast(`Pominięto: ${name}. Nadrobi w swojej kolejce.`);
 }
 
 async function deleteGame(game) {
@@ -337,8 +352,10 @@ function renderHome() {
           h('p', {}, current.players.map((p) => `${p.name} ${num(store.playerTotals(p).raz)}`).join(', ')),
           h('div', { class: 'row' },
             btn('Wróć do gry', () => go('game'), 'main'),
-            !store.isComplete(current) && btn('Porzuć grę', abandon, 'danger'))),
-        setupSection(draft)),
+            !store.isComplete(current) && btn('Porzuć grę', abandon, 'danger')),
+          !store.isComplete(current) && joinForm(current)),
+        // During a game this list would look like the players of that game.
+        (!current || store.isComplete(current)) && setupSection(draft)),
       h('div', {},
         historySection(history),
         lookSection(),
@@ -350,6 +367,35 @@ async function abandon() {
   if (!await ask('Porzucić grę w toku? Jej wyniki przepadną.', 'Porzuć grę')) return;
   state.current = null;
   commit();
+}
+
+/** Add a player to the game in progress. */
+function joinForm(game) {
+  const input = h('input', {
+    id: 'join', type: 'text', placeholder: 'Imię', maxlength: '30',
+    autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done',
+  });
+  const error = h('p', { class: 'error', role: 'alert' });
+
+  function join(event) {
+    event.preventDefault();
+    const name = input.value.trim();
+    if (!name) { error.textContent = 'Wpisz imię gracza.'; return; }
+    if (game.players.some((p) => store.nameKey(p.name) === store.nameKey(name))) {
+      error.textContent = 'Gracz o tym imieniu już gra. Wpisz inne imię.';
+      return;
+    }
+    store.addPlayer(game, name);
+    state.lastNames = game.players.map((p) => p.name);
+    view = 'game';
+    commit();
+    toast(`${name} dołącza do gry i nadrobi w swojej kolejce.`);
+  }
+
+  return h('form', { class: 'join', onsubmit: join, novalidate: true },
+    h('label', { for: 'join' }, 'Dodaj gracza do tej gry'),
+    h('div', { class: 'row' }, input, h('button', { type: 'submit', class: 'btn' }, 'Dodaj')),
+    error);
 }
 
 function setupSection(draft) {
@@ -379,18 +425,15 @@ function setupSection(draft) {
   const names = draft.some((n) => n.trim()) ? draft : state.lastNames.length ? state.lastNames : ['', ''];
   names.forEach((n) => addRow(n));
 
-  async function start() {
+  function start() {
     const entered = [...list.querySelectorAll('input')].map((i) => i.value.trim()).filter(Boolean);
     if (!entered.length) { error.textContent = 'Wpisz imię co najmniej jednego gracza.'; return; }
     if (new Set(entered.map(store.nameKey)).size < entered.length) {
       error.textContent = 'Dwóch graczy ma to samo imię. Zmień jedno z nich.';
       return;
     }
-    if (state.current) {
-      // A finished game is kept; only an unfinished one would be lost.
-      if (store.isComplete(state.current)) store.archiveCurrent(state);
-      else if (!await ask('Gra w toku nie jest skończona. Zacząć nową? Wyniki tamtej przepadną.', 'Zacznij nową')) return;
-    }
+    // This form is offered only when there is no game or it is finished.
+    if (state.current) store.archiveCurrent(state);
     state.current = store.newGame(entered);
     state.lastNames = entered;
     view = 'game';

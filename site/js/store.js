@@ -7,9 +7,10 @@ const APP = 'kosci';
 export const emptyState = () => ({ current: null, history: [], lastNames: [] });
 
 // ---- games ----
-// game = { id, startedAt, finishedAt, players: [{ name, boxes: { [id]: entry } }], log }
+// game = { id, startedAt, finishedAt, players: [{ name, boxes: { [id]: entry } }], turn, log }
 // entry = { value: number | 'x', dice?: number[], first?: boolean }
-// log = [{ player, box, prev }] with everything needed to undo
+// turn = { player, round }: whose turn it is, and how many boxes they should have after it
+// log = undo steps: { player, box, prev } | { skip: true } | { added: true }, each with the turn before it
 
 export function newGame(names, now = Date.now()) {
   return {
@@ -17,6 +18,7 @@ export function newGame(names, now = Date.now()) {
     startedAt: now,
     finishedAt: null,
     players: names.map((name) => ({ name, boxes: {} })),
+    turn: { player: 0, round: 1 },
     log: [],
   };
 }
@@ -31,27 +33,77 @@ function put(game, player, box, entry) {
   else delete game.players[player].boxes[box];
 }
 
-/** Fill, change or (with entry = null) clear a box. */
+const filledCount = (player) => Object.keys(player.boxes).length;
+
+/** Turn for games saved before turns were stored: the first player with the fewest boxes. */
+function guessTurn(game) {
+  const counts = game.players.map(filledCount);
+  const least = Math.min(...counts);
+  return { player: counts.indexOf(least), round: Math.min(least + 1, BOXES.length) };
+}
+
+/** Pass the turn to the next player who still owes a box in this round. */
+function advance(game) {
+  if (isComplete(game)) return;
+  const counts = game.players.map(filledCount);
+  let { player, round } = game.turn;
+  do {
+    player += 1;
+    if (player === counts.length) {
+      player = 0;
+      // If everyone was skipped, nobody has to catch up.
+      round = Math.min(round + 1, Math.max(...counts) + 1, BOXES.length);
+    }
+  } while (counts[player] >= round);
+  game.turn = { player, round };
+}
+
+/**
+ * Fill, change or (with entry = null) clear a box. The turn passes on only when the
+ * current player fills an empty box and is level; until then they play again.
+ */
 export function setBox(game, player, box, entry) {
-  game.log.push({ player, box, prev: game.players[player].boxes[box] ?? null });
+  const prev = game.players[player].boxes[box] ?? null;
+  game.log.push({ player, box, prev, turn: game.turn });
   put(game, player, box, entry);
+  const played = entry && !prev && player === game.turn.player;
+  if (played && filledCount(game.players[player]) >= game.turn.round) advance(game);
+}
+
+/** Pass the turn on. The player catches up when it comes back to them. */
+export function skipTurn(game) {
+  game.log.push({ skip: true, turn: game.turn });
+  advance(game);
+}
+
+/** Skipping makes sense only while someone else can still play. */
+export const canSkip = (game) =>
+  game.players.filter((p) => filledCount(p) < BOXES.length).length > 1;
+
+/** A late player goes last and catches up on their first turn. */
+export function addPlayer(game, name) {
+  game.log.push({ added: true, turn: game.turn });
+  game.players.push({ name, boxes: {} });
 }
 
 export function undo(game) {
   const last = game.log.pop();
-  if (last) put(game, last.player, last.box, last.prev);
+  if (!last) return undefined;
+  if (last.added) game.players.pop();
+  else if (!last.skip) put(game, last.player, last.box, last.prev);
+  game.turn = last.turn ?? guessTurn(game);
   return last;
 }
 
 export const isComplete = (game) =>
-  game.players.every((p) => Object.keys(p.boxes).length === BOXES.length);
+  game.players.every((p) => filledCount(p) === BOXES.length);
 
-/** Index of the player to move: the first one with the fewest filled boxes. */
-export function currentPlayer(game) {
-  if (isComplete(game)) return -1;
-  const counts = game.players.map((p) => Object.keys(p.boxes).length);
-  return counts.indexOf(Math.min(...counts));
-}
+/** Index of the player to move, or -1 once the game is complete. */
+export const currentPlayer = (game) => (isComplete(game) ? -1 : game.turn.player);
+
+/** How many boxes in a row the current player has to fill now. */
+export const turnsDue = (game) =>
+  Math.max(1, game.turn.round - filledCount(game.players[game.turn.player]));
 
 /** Indexes of the winners; more than one on a tie. */
 export function winners(game) {
@@ -61,7 +113,7 @@ export function winners(game) {
 }
 
 export function archiveCurrent(state, now = Date.now()) {
-  const { log, ...game } = state.current;
+  const { log, turn, ...game } = state.current;
   state.history.unshift({ ...game, finishedAt: now });
   state.current = null;
 }
@@ -104,6 +156,22 @@ function cleanEntry(id, entry) {
   return out;
 }
 
+function cleanTurn(turn, players) {
+  const valid = isObject(turn) && Number.isInteger(turn.player) && players[turn.player]
+    && Number.isInteger(turn.round) && turn.round >= 1 && turn.round <= BOXES.length;
+  if (!valid) throw new Error('bad turn');
+  return { player: turn.player, round: turn.round };
+}
+
+function cleanStep(step, players) {
+  if (!isObject(step)) throw new Error('bad log');
+  const turn = step.turn ? { turn: cleanTurn(step.turn, players) } : {};
+  if (step.skip) return { skip: true, ...turn };
+  if (step.added) return { added: true, ...turn };
+  if (!players[step.player] || !getBox(step.box)) throw new Error('bad log');
+  return { player: step.player, box: step.box, prev: step.prev ? cleanEntry(step.box, step.prev) : null, ...turn };
+}
+
 function cleanGame(game, finished) {
   if (!isObject(game) || typeof game.id !== 'string' || !Number.isFinite(game.startedAt)) {
     throw new Error('bad game');
@@ -120,10 +188,9 @@ function cleanGame(game, finished) {
     out.finishedAt = game.finishedAt;
     return out;
   }
-  out.log = (Array.isArray(game.log) ? game.log : []).map((l) => {
-    if (!isObject(l) || !players[l.player] || !getBox(l.box)) throw new Error('bad log');
-    return { player: l.player, box: l.box, prev: l.prev ? cleanEntry(l.box, l.prev) : null };
-  });
+  // Games saved by older versions have no turn.
+  out.turn = game.turn ? cleanTurn(game.turn, players) : guessTurn(out);
+  out.log = (Array.isArray(game.log) ? game.log : []).map((step) => cleanStep(step, players));
   return out;
 }
 

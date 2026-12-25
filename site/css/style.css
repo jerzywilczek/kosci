@@ -79,8 +79,10 @@ h2 { font-size: 25px; line-height: 1.2; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .names { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .names li { display: flex; gap: 8px; }
-.names input { flex: 1; min-height: 52px; padding: 8px 14px; border: 1.5px solid var(--soft); border-radius: 10px; background: var(--paper); font-size: 19px; }
+.names input, .join input { flex: 1; min-height: 52px; padding: 8px 14px; border: 1.5px solid var(--soft); border-radius: 10px; background: var(--paper); font-size: 19px; }
 .names .btn { flex: none; width: 52px; padding: 0; font-size: 20px; }
+.join { display: grid; gap: 8px; margin-top: 8px; }
+.join label { font-weight: 600; }
 .error { color: var(--red); font-weight: 600; }
 .error:empty { display: none; }
 .soft { color: var(--soft); }
@@ -142,7 +144,9 @@ dialog::backdrop { background: rgb(20 20 19 / .5); }
   .slots button, .slots i { width: 46px; height: 46px; }
   .faces, .counts { gap: 6px; }
   .grid .label { width: 48px; }
-  .bar .btn { padding: 8px 12px; }
+  .bar { flex-wrap: wrap; }
+  .bar h1 { flex-basis: 100%; }
+  .bar .btn { flex: 1; padding: 8px 12px; }
 }
 /* tablet or phone lying flat */
 @media (max-height: 560px) {

@@ -33,6 +33,7 @@ No build step and no dependencies.
 - PRG is shown in brackets until all six upper boxes are filled, and PRD until all
   eleven lower boxes are filled or one is crossed out. Bracketed bonuses are not in the totals.
 - Typed scores are final, already doubled. Impossible ones are flagged but can be saved.
-- The player to move is the first one with the fewest filled boxes.
+- A skipped or late player catches up on their next turn, filling several boxes in a row.
+  Boxes can also be filled out of turn; that does not move the turn.
 
 Do not commit score backups, spreadsheets or player names: this repository is public.

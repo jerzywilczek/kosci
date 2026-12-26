@@ -2,16 +2,16 @@
 :root {
   color-scheme: light;
   color-scheme: only light; /* no forced dark mode on top of the light look */
-  --paper: #faf9f5; --shade: #f0eee6; --line: #dedbd0; --rule: #8a867a;
+  --paper: #faf9f5; --stripe: #f1efe6; --shade: #e8e5da; --line: #dedbd0; --rule: #8a867a;
   --ink: #1f1e1d; --soft: #6b6860; --accent: #3a6a9c; --on-accent: #fff;
-  --red: #a32020; --mark: #e4edf5; --mark-strong: #b3cee8; --on-mark: #1f1e1d;
+  --red: #a32020; --mark: #e4edf5; --mark-stripe: #d6e4f1; --mark-strong: #b3cee8; --on-mark: #1f1e1d;
   --shadow: 0 12px 48px rgb(20 20 19 / .3);
 }
 :root[data-look=dark] {
   color-scheme: dark;
-  --paper: #262624; --shade: #30302e; --line: #45443f; --rule: #8f8b80;
+  --paper: #262624; --stripe: #2f2f2c; --shade: #393935; --line: #45443f; --rule: #8f8b80;
   --ink: #f2f0e8; --soft: #b3afa4;
-  --red: #ff8f86; --mark: #2c3843; --mark-strong: #7fabd6;
+  --red: #ff8f86; --mark: #2c3843; --mark-stripe: #344453; --mark-strong: #7fabd6;
   --shadow: 0 12px 48px rgb(0 0 0 / .6);
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -57,13 +57,16 @@ h1, h2, p { margin: 0; }
 .grid thead .label { z-index: 3; vertical-align: bottom; padding-bottom: 6px; font-size: 17px; }
 .grid thead .name { display: block; padding: 0 6px; font-size: 16px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grid thead .total { display: block; font-size: 27px; line-height: 1.15; font-weight: 800; }
+.grid tr:nth-child(even) td { background: var(--stripe); }
 .grid .now { background: var(--mark); }
+.grid tr:nth-child(even) .now { background: var(--mark-stripe); }
 .grid thead .now { background: var(--mark-strong); color: var(--on-mark); }
 .grid td button { display: block; width: 100%; height: 100%; min-height: 41px; border: 0; background: none; font-size: 21px; font-weight: 600; }
 .grid td button:active { background: var(--line); }
 .grid .crossed { color: var(--red); }
 .grid td.crossed, .grid .crossed button { font-size: 32px; line-height: 1; }
-.grid .sum th, .grid .sum td { background: var(--shade); font-weight: 700; font-size: 18px; }
+.grid tr.sum:nth-child(n) > * { background: var(--shade); }
+.grid .sum th, .grid .sum td { font-weight: 700; font-size: 18px; }
 .grid .sum .open { color: var(--soft); font-weight: 400; }
 .grid .last th, .grid .last td { border-bottom: 2px solid var(--rule); }
 
